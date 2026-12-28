@@ -1,132 +1,44 @@
-# Monitoring And Observability
+# Monitoring
 
-The operator exposes controller-runtime metrics plus optional routing and
-in-memory cost metrics. Enabled components determine which series exist.
+The operator serves Prometheus metrics. An optional chart adds Prometheus, Grafana, Tempo and an OTel Collector.
 
-## Prometheus Metrics
+## Metrics
 
-Repository-defined routing metrics:
+| Metric | Labels | Set when |
+|---|---|---|
+| `agentic_model_routing_total` | `task_category`, `provider`, `model` | a workload is routed to a model |
+| `agentic_tokens_used_total` | `provider`, `model`, `type` (`input` or `output`) | same |
+| `agentic_workload_cost_usd` | `workload`, `namespace` | cost tracking is on |
+| `agentic_workload_tokens_total` | `workload`, `namespace`, `type` | cost tracking is on |
+| `clawdlinux_agent_cost_dollars` | `workload`, `namespace`, `model` | cost tracking is on |
 
-```
-agentic_model_routing_total{provider, model, task_category}
-agentic_tokens_used_total{provider, model, direction=input|output}
-agentic_estimated_cost_usd{provider}
+`agentic_estimated_cost_usd` is registered, but nothing sets it yet. The sample `AgenticProviderCostHigh` alert uses it, so that alert never fires.
 
-# In-memory reporter metrics, only when enabled
-agentic_workload_cost_usd{workload, namespace}
-agentic_workload_tokens_total{workload, namespace, type}
-clawdlinux_agent_cost_dollars{workload, namespace, model}
-```
+Cost tracking is off by default. Turn it on with `--enable-cost-tracking` or `AGENTIC_COST_TRACKING=memory`. It keeps totals in memory, so a restart resets them.
 
-Metric label order may differ from this display order. Inspect `/metrics` in the
-deployed version before writing alerts.
+## Endpoints
 
-## Grafana Dashboards
+With the Helm chart's defaults:
 
-The optional observability chart includes Grafana provisioning and dashboard
-ConfigMaps. A sample PrometheusRule exists at:
+| Port | Path | Notes |
+|---|---|---|
+| 8081 | `/metrics` | HTTPS. The caller needs a Kubernetes token allowed to read `/metrics` |
+| 8080 | `/metrics` | plain HTTP, only when cost tracking is on |
+| 8082 | `/healthz`, `/readyz` | liveness and readiness |
 
-- `config/grafana/prometheus-rule-cost-alerts.yaml`
+## Dashboards and traces
 
-Import steps:
-Apply the alert sample only after verifying its expressions against exported metrics:
-
-```bash
-kubectl apply -f config/grafana/prometheus-rule-cost-alerts.yaml
-```
-
-Use `kubectl get service` to find the release-specific Grafana service name.
-
-## OpenTelemetry Traces
-
-The optional OTel Collector can export traces to Tempo and ClickHouse.
-
-```
-Trace and log storage depends on enabled chart components.
-```
-
-The repository defines GenAI span helpers under `pkg/otel/genai`.
-
-## Setting up Monitoring
-
-1. **Install Prometheus**
-   ```bash
-   helm install prometheus prometheus-community/prometheus
-   ```
-
-2. **Enable ServiceMonitor**
-   ```yaml
-   serviceMonitor:
-     enabled: true
-   ```
-
-3. **Install Grafana**
-   ```bash
-   helm install grafana grafana/grafana
-   ```
-
-4. **Access dashboards**
-   ```bash
-   kubectl port-forward svc/grafana 3000:80
-   ```
-
-## Alerting Rules
-
-Example alerts:
-
-```yaml
-- alert: CostOverBudget
-  expr: clawdlinux_agent_cost_dollars > 10
-```
-
-Configure in `PrometheusRule` CRD.
-
-## Logging
-
-The operator uses structured logging. Available fields depend on the code path.
-
-```json
-{
-  "timestamp": "2026-03-03T20:00:00Z",
-  "level": "info",
-  "workload": "demo-analysis",
-  "namespace": "agentic-demo",
-  "event": "workload-completed",
-  "event": "workload-completed"
-}
-```
-
-View logs:
-```bash
-kubectl logs -n agentic-system -l app=agentic-operator -f | jq '.'
-```
-
-## Health Checks
-
-Operator provides health endpoints:
+Set `clawdlinuxObservability.enabled: true` in the chart's values. It installs into the `clawdlinux-observability` namespace. Traces go to Tempo and ClickHouse.
 
 ```bash
-# Readiness and liveness endpoints
-curl http://operator:8082/readyz
-curl http://operator:8082/healthz
-
-# Metrics
-curl http://operator:8080/metrics
+kubectl get svc -n clawdlinux-observability
+kubectl port-forward -n clawdlinux-observability svc/<grafana service> 3000:3000
 ```
 
-Configure in Deployment:
-```yaml
-livenessProbe:
-  httpGet:
-    path: /healthz
-    port: 8082
-  initialDelaySeconds: 30
+To use your own Grafana and Prometheus, see [config/grafana](../config/grafana/README.md) for a dashboard and sample alerts.
 
-readinessProbe:
-  httpGet:
-    path: /readyz
-    port: 8082
-  initialDelaySeconds: 10
+## Logs
+
+```bash
+kubectl logs -n <namespace> -l app.kubernetes.io/name=agentic-operator -f
 ```
-
-For alerts and SLO setup, see `Configuration`.
