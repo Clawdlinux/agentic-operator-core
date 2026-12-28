@@ -28,11 +28,10 @@ With the Helm chart's defaults:
 
 ## Dashboards and traces
 
-Set `clawdlinuxObservability.enabled: true` in the chart's values. It installs into the `clawdlinux-observability` namespace. Traces go to Tempo and ClickHouse.
+Set `clawdlinuxObservability.enabled: true` in the chart's values. It installs into the `agentic-system` namespace. Traces go to Tempo and ClickHouse.
 
 ```bash
-kubectl get svc -n clawdlinux-observability
-kubectl port-forward -n clawdlinux-observability svc/<grafana service> 3000:3000
+kubectl port-forward -n agentic-system svc/<release>-observability-grafana 3000:3000
 ```
 
 To use your own Grafana and Prometheus, see [config/grafana](../config/grafana/README.md) for a dashboard and sample alerts.
