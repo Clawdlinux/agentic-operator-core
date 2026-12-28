@@ -4,17 +4,15 @@ The operator serves Prometheus metrics. An optional chart adds Prometheus, Grafa
 
 ## Metrics
 
-| Metric | Labels | Set when |
-|---|---|---|
-| `agentic_model_routing_total` | `task_category`, `provider`, `model` | a workload is routed to a model |
-| `agentic_tokens_used_total` | `provider`, `model`, `type` (`input` or `output`) | same |
-| `agentic_workload_cost_usd` | `workload`, `namespace` | cost tracking is on |
-| `agentic_workload_tokens_total` | `workload`, `namespace`, `type` | cost tracking is on |
-| `clawdlinux_agent_cost_dollars` | `workload`, `namespace`, `model` | cost tracking is on |
+You get controller-runtime's own metrics, such as `controller_runtime_reconcile_total`, and 1 of ours:
 
-`agentic_estimated_cost_usd` is registered, but nothing sets it yet. The sample `AgenticProviderCostHigh` alert uses it, so that alert never fires.
+| Metric | Labels |
+|---|---|
+| `clawdlinux_agent_cost_dollars` | `workload`, `namespace`, `model` |
 
-Cost tracking is off by default. Turn it on with `--enable-cost-tracking` or `AGENTIC_COST_TRACKING=memory`. It keeps totals in memory, so a restart resets them.
+It needs cost tracking, which is off by default. Turn it on with `--enable-cost-tracking` or `AGENTIC_COST_TRACKING=memory`. Totals live in memory, so a restart resets them.
+
+The code also defines 5 `agentic_*` metrics for routing, tokens and cost. They aren't on `/metrics` yet, so the sample alerts and token panels that use them stay empty.
 
 ## Endpoints
 
@@ -28,7 +26,9 @@ With the Helm chart's defaults:
 
 ## Dashboards and traces
 
-Set `clawdlinuxObservability.enabled: true` in the chart's values. It installs into the `agentic-system` namespace. Traces go to Tempo and ClickHouse.
+Set `clawdlinuxObservability.enabled: true` in the chart's values. It installs into the `agentic-system` namespace. Its collector sends traces to Tempo and ClickHouse.
+
+The operator sends no traces until you set `OTEL_EXPORTER_OTLP_ENDPOINT` on it. The chart doesn't set it.
 
 ```bash
 kubectl port-forward -n agentic-system svc/<release>-observability-grafana 3000:3000
